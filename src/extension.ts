@@ -7,11 +7,24 @@ import * as os from 'os';
 import * as fs from 'fs';
 
 // Cached xterm assets — read from node_modules once per activation
-let cachedAssets: { xtermJs: string; xtermCss: string; fitJs: string; webglJs: string } | undefined;
+let cachedAssets: { xtermJs: string; xtermCss: string; fitJs: string } | undefined;
 
 // OSC 7 CWD notification: ESC ] 7 ; file://hostname/path BEL-or-ST
 // Captures the path portion after the first slash following the hostname.
 const OSC7_RE = /\x1b\]7;file:\/\/[^/]*\/([^\x07\x1b]*)(?:\x07|\x1b\\)/;
+
+// Dropdown values for mira-terminal.fontFamily. The selected face is used,
+// with the generic monospace keyword as the only fallback.
+const TERMINAL_FONTS = [
+    'Consolas',
+    'Cascadia Mono',
+    'Cascadia Code',
+    'Courier New',
+    'DejaVu Sans Mono',
+    'Liberation Mono',
+    'Ubuntu Mono',
+    'monospace',
+] as const;
 
 // PowerShell prompt that emits OSC 7 on every prompt redraw.
 // Uses [char] codes to avoid any quoting issues when passed via -Command.
@@ -58,7 +71,7 @@ export function deactivate(): void {}
 // Helpers
 // ---------------------------------------------------------------------------
 
-function loadAssets(extensionPath: string): { xtermJs: string; xtermCss: string; fitJs: string; webglJs: string } {
+function loadAssets(extensionPath: string): { xtermJs: string; xtermCss: string; fitJs: string } {
     if (!cachedAssets) {
         const read = (...parts: string[]) =>
             fs.readFileSync(path.join(extensionPath, 'node_modules', ...parts), 'utf8');
@@ -67,7 +80,6 @@ function loadAssets(extensionPath: string): { xtermJs: string; xtermCss: string;
             xtermJs:  read('@xterm', 'xterm', 'lib', 'xterm.js'),
             xtermCss: read('@xterm', 'xterm', 'css', 'xterm.css'),
             fitJs:    read('@xterm', 'addon-fit', 'lib', 'addon-fit.js'),
-            webglJs:  read('@xterm', 'addon-webgl', 'lib', 'addon-webgl.js'),
         };
     }
     return cachedAssets;
@@ -151,7 +163,7 @@ function attachTerminalToPanel(
 ): void {
     const shell = getShellConfig();
 
-    let assets: { xtermJs: string; xtermCss: string; fitJs: string; webglJs: string };
+    let assets: { xtermJs: string; xtermCss: string; fitJs: string };
     try {
         assets = loadAssets(context.extensionPath);
     } catch (err) {
@@ -173,6 +185,9 @@ function attachTerminalToPanel(
     const cursorBlink = vscode.workspace
         .getConfiguration('mira-terminal')
         .get<boolean>('cursorBlink', false);
+    const fontFamily = terminalFontFamily(
+        vscode.workspace.getConfiguration('mira-terminal').get<string>('fontFamily', 'Consolas')
+    );
     panel.title = shellName;
     panel.iconPath = new vscode.ThemeIcon('terminal');
 
@@ -276,14 +291,24 @@ function attachTerminalToPanel(
         }
     });
 
+    // Apply a font change to this terminal without reopening it.
+    const configListener = vscode.workspace.onDidChangeConfiguration(e => {
+        if (!e.affectsConfiguration('mira-terminal.fontFamily')) { return; }
+        const next = terminalFontFamily(
+            vscode.workspace.getConfiguration('mira-terminal').get<string>('fontFamily', 'Consolas')
+        );
+        panel.webview.postMessage({ type: 'font', fontFamily: next });
+    });
+
     // Cleanup on panel close
     panel.onDidDispose(() => {
+        configListener.dispose();
         dataHandler.dispose();
         exitHandler.dispose();
         try { ptyProcess.kill(); } catch { /* already dead */ }
     });
 
-    panel.webview.html = buildWebviewHtml(assets, autoCopy, cursorStyle, cursorBlink);
+    panel.webview.html = buildWebviewHtml(assets, autoCopy, cursorStyle, cursorBlink, fontFamily);
 }
 
 // ---------------------------------------------------------------------------
@@ -291,7 +316,15 @@ function attachTerminalToPanel(
 // webview resource-loading / CSP issues entirely.
 // ---------------------------------------------------------------------------
 
-function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: string; webglJs: string }, autoCopy: boolean, cursorStyle: string, cursorBlink: boolean): string {
+function terminalFontFamily(selected: string): string {
+    const preferred = (TERMINAL_FONTS as readonly string[]).includes(selected) ? selected : 'Consolas';
+    if (preferred === 'monospace') { return 'monospace'; }
+    // Only the chosen face, then the generic monospace keyword. Listing every
+    // other face here made a new selection fall through to the same font.
+    return `"${preferred}", monospace`;
+}
+
+function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: string }, autoCopy: boolean, cursorStyle: string, cursorBlink: boolean, fontFamily: string): string {
     const nonce = generateNonce();
 
     return `<!DOCTYPE html>
@@ -319,7 +352,6 @@ function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: st
 
   <script nonce="${nonce}">${assets.xtermJs}</script>
   <script nonce="${nonce}">${assets.fitJs}</script>
-  <script nonce="${nonce}">${assets.webglJs}</script>
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const container = document.getElementById('terminal-container');
@@ -328,7 +360,7 @@ function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: st
       cursorBlink: ${cursorBlink},
       cursorStyle: '${cursorStyle}',
       fontSize: 14,
-      fontFamily: '"Cascadia Code", "Ubuntu Mono", "DejaVu Sans Mono", Consolas, monospace, "Courier New"',
+      fontFamily: '${fontFamily}',
       theme: {
         background:          '#1e1e1e',
         foreground:          '#cccccc',
@@ -358,19 +390,6 @@ function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: st
     const fitAddon = new FitAddon.FitAddon();
     term.loadAddon(fitAddon);
     term.open(container);
-
-    // Enable GPU-accelerated rendering via WebGL for faster text output.
-    // Falls back to canvas renderer if WebGL is unavailable.
-    try {
-      const webglAddon = new WebglAddon.WebglAddon();
-      webglAddon.onContextLoss(() => {
-        console.warn('[MiraNovaTerminal] WebGL context lost, falling back to canvas');
-        webglAddon.dispose();
-      });
-      term.loadAddon(webglAddon);
-    } catch (e) {
-      console.warn('[MiraNovaTerminal] WebGL not available, using canvas:', e);
-    }
 
     function fitAndNotify() {
       try {
@@ -422,6 +441,9 @@ function buildWebviewHtml(assets: { xtermJs: string; xtermCss: string; fitJs: st
         term.focus();
       } else if (msg.type === 'cwd') {
         vscode.setState({ cwd: msg.path });
+      } else if (msg.type === 'font' && msg.fontFamily) {
+        term.options.fontFamily = msg.fontFamily;
+        fitAndNotify();
       }
     });
 

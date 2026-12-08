@@ -2,10 +2,10 @@
   "name": "miranova-terminal",
   "displayName": "MiraNova Terminal",
   "description": "Clean tabbed terminal for running Claude Code or whatever, by MiraNova Studio.",
-  "version": "0.3.1",
+  "version": "0.4.1",
   "publisher": "miranovastudio",
   "engines": {
-    "vscode": "^1.96.0"
+    "vscode": "^1.146.0"
   },
   "repository": {
     "type": "git",
@@ -94,6 +94,31 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Enable cursor blinking in the terminal."
+        },
+        "mira-terminal.fontFamily": {
+          "type": "string",
+          "enum": [
+            "Consolas",
+            "Cascadia Mono",
+            "Cascadia Code",
+            "Courier New",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+            "Ubuntu Mono",
+            "monospace"
+          ],
+          "enumDescriptions": [
+            "Windows terminal font. Clear at small sizes.",
+            "Microsoft terminal font without ligatures.",
+            "Cascadia with ligatures. Some glyphs can overlap.",
+            "Classic wide monospace.",
+            "Common monospace on Linux.",
+            "Courier-compatible monospace, common on Linux.",
+            "Ubuntu's monospace font.",
+            "The system monospace font."
+          ],
+          "default": "Consolas",
+          "markdownDescription": "Font used to draw the terminal. Open terminals switch to the new face immediately. If it is not installed, the system monospace font is used."
         }
       }
     }
@@ -108,15 +133,14 @@
     "package:all": "npm run package:linux && npm run package:windows"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@types/vscode": "^1.96.0",
+    "@types/node": "^26.0.0",
+    "@types/vscode": "^1.146.0",
     "@vscode/vsce": "^4.1.1",
-    "typescript": "^5.7.0"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "@lydell/node-pty": "^1.0.3",
-    "@xterm/addon-fit": "^0.10.0",
-    "@xterm/addon-webgl": "^0.19.0",
-    "@xterm/xterm": "^5.5.0"
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
   }
 }

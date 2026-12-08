@@ -10,7 +10,7 @@ A VSCode extension that opens a full terminal in a dedicated editor tab — powe
 
 - **Terminal as an editor tab** — opens alongside your files in the main editor area, not the bottom panel
 - **Full PTY support** — real pseudo-terminal via `@lydell/node-pty`; vim, htop, and other TUI apps work correctly
-- **xterm.js rendering** — `xterm-256color`, true color, 10,000 line scrollback, GPU-accelerated via WebGL
+- **xterm.js rendering** — `xterm-256color`, true color, 10,000 line scrollback, drawn with the DOM renderer so the selected font is real text
 - **Auto-resize** — terminal cols/rows stay in sync with the panel size via `ResizeObserver` + `SIGWINCH`
 - **Shell from your settings** — reads the `Git Bash` profile from `terminal.integrated.profiles.windows`; falls back to `C:\Program Files\Git\bin\bash.exe`
 - **Multiple tabs** — run the command multiple times to open independent terminal sessions
@@ -22,7 +22,7 @@ A VSCode extension that opens a full terminal in a dedicated editor tab — powe
 
 ## Requirements
 
-- VSCode `^1.96.0`
+- VSCode `^1.146.0`
 - Windows (PowerShell is used by default; [Git for Windows](https://git-scm.com/download/win) optional for Git Bash support)
 
 ---
@@ -35,7 +35,7 @@ A VSCode extension that opens a full terminal in a dedicated editor tab — powe
 2. Open VSCode
 3. Open the Extensions view (`Ctrl+Shift+X`)
 4. Click the `...` menu → **Install from VSIX...**
-5. Select the generated `miranova-terminal-0.3.1.vsix`
+5. Select the generated `miranova-terminal-0.4.1.vsix`
 
 ---
 
@@ -104,7 +104,7 @@ npm run build
 This runs:
 1. `npm install` — installs all dependencies (including prebuilt `@lydell/node-pty` binaries for your platform)
 2. `npm run compile` — compiles TypeScript to `out/`
-3. `vsce package` — bundles everything into `miranova-terminal-0.3.1.vsix`
+3. `vsce package` — bundles everything into `miranova-terminal-0.4.1.vsix`
 
 ### Individual scripts
 
@@ -175,18 +175,17 @@ PTY output flows from the extension host to the webview via `panel.webview.postM
 | Package | Version | Purpose |
 |---|---|---|
 | `@lydell/node-pty` | `^1.0.3` | Pseudo-terminal — spawns and manages the shell process |
-| `@xterm/xterm` | `^5.5.0` | Terminal renderer in the webview |
-| `@xterm/addon-fit` | `^0.10.0` | Resizes the xterm instance to fit its container |
-| `@xterm/addon-webgl` | `^0.19.0` | GPU-accelerated terminal rendering via WebGL |
+| `@xterm/xterm` | `^6.0.0` | Terminal renderer in the webview |
+| `@xterm/addon-fit` | `^0.11.0` | Resizes the xterm instance to fit its container |
 
 ### Dev dependencies
 
 | Package | Version | Purpose |
 |---|---|---|
-| `typescript` | `^5.7.0` | TypeScript compiler |
-| `@types/vscode` | `^1.96.0` | VSCode API type definitions |
-| `@types/node` | `^22.0.0` | Node.js type definitions |
-| `@vscode/vsce` | `^3.7.1` | VSCode extension packager |
+| `typescript` | `^7.0.2` | TypeScript compiler |
+| `@types/vscode` | `^1.146.0` | VSCode API type definitions |
+| `@types/node` | `^26.0.0` | Node.js type definitions |
+| `@vscode/vsce` | `^4.1.1` | VSCode extension packager |
 
 ---
 
@@ -200,6 +199,7 @@ Access via **Preferences → Settings → Extensions → MiraNova Terminal**, or
 | `mira-terminal.autoCopySelection` | boolean | `true` | Automatically copy selected text to the clipboard when text is highlighted in the terminal |
 | `mira-terminal.cursorStyle` | string | `"block"` | Cursor shape: `block`, `bar` (pipe \|), or `underline` |
 | `mira-terminal.cursorBlink` | boolean | `false` | Enable cursor blinking |
+| `mira-terminal.fontFamily` | string | `"Consolas"` | Terminal font. Open terminals switch immediately. Falls back to the system monospace font if the face is not installed |
 
 ### `mira-terminal.showCwdInTitle`
 
@@ -260,6 +260,27 @@ When enabled, the cursor will blink. Disabled by default.
 "mira-terminal.cursorBlink": true
 ```
 
+### `mira-terminal.fontFamily`
+
+Selects the font used to draw the terminal. Open **Preferences → Settings → Extensions → MiraNova Terminal** and pick a face from the dropdown. Consolas is the default. Terminals that are already open switch to the new face right away.
+
+| Value | Notes |
+|---|---|
+| `"Consolas"` | Windows terminal font. Clear at small sizes (default) |
+| `"Cascadia Mono"` | Microsoft terminal font without ligatures |
+| `"Cascadia Code"` | Cascadia with ligatures. Some glyphs can overlap |
+| `"Courier New"` | Classic wide monospace |
+| `"DejaVu Sans Mono"` | Common on Linux |
+| `"Liberation Mono"` | Courier-compatible monospace, common on Linux |
+| `"Ubuntu Mono"` | Ubuntu's monospace font |
+| `"monospace"` | The system monospace font |
+
+If the chosen font is not installed, the terminal uses the system monospace font.
+
+```json
+"mira-terminal.fontFamily": "Cascadia Mono"
+```
+
 ---
 
 ## Roadmap
@@ -268,6 +289,7 @@ When enabled, the cursor will blink. Disabled by default.
 - [x] Auto-copy highlighted text to clipboard
 - [x] Configurable cursor style and blink
 - [x] Restore terminal tabs on editor restart
+- [x] Configurable terminal font
 - [ ] Configurable font size and color theme
 - [ ] Persistent terminal sessions across VSCode restarts
 
